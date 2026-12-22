@@ -1,6 +1,7 @@
 /* Oyunun söz verdiği kurallar: yollar, artan kalabalık, bağışıklıklar, iade, eski kayıtlar */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { Sim } from '../src/core/sim.js';
 import { migrate } from '../src/platform/storage.js';
 import { goodAgainst } from '../src/core/advice.js';
@@ -34,3 +35,4 @@ test('aynı kart seviye atlar, son seviyeden sonra gelmez', () => { const s = ne
 test('silah 3. seviyede yol ister, iki yol farklıdır', () => { for (const k in WEAPONS) { assert.ok(BRANCH[k].a && BRANCH[k].b, k); const get = p => { const s = new Sim(); s.gold = 1e6; s.level = 40; const slot = WEAPONS[k].kind === 'trap' ? 't00' : 'p00'; assert.ok(s.build(slot, k), k); s.upgrade(slot); assert.equal(s.upgrade(slot), false); assert.ok(s.upgrade(slot, p)); assert.equal(s.turrets.get(slot).lvl, PATH_LVL); return JSON.stringify(s.turrets.get(slot).st); }; assert.notEqual(get('a'), get('b'), k); } });
 test('balistanın yolları: biri yalnız yere, biri yalnız havaya atar', () => { const f = p => { const s = new Sim(); s.gold = 1e6; s.build('p00', 'balista'); s.upgrade('p00'); s.upgrade('p00', p); return s.turrets.get('p00').st.air; }; assert.equal(f('a'), false); assert.equal(f('b'), 'only'); });
 test('yarım kalan oyun kartlar, yollar ve bekleyen seçimle geri açılır', () => { const s = new Sim(); s.gold = 5000; for (let i = 0; i < 3; i++) win(s); s.build('p00', 'havan'); s.upgrade('p00'); s.upgrade('p00', 'a'); s.reroll(2); const c = new Sim(JSON.parse(JSON.stringify(s.save()))); assert.deepEqual(c.save(), s.save()); assert.equal(c.turrets.get('p00').path, 'a'); assert.deepEqual(c.plan.counts, s.plan.counts); });
+test('derlemesiz sayfa (GitHub Pages) kurulu Three.js sürümünü kullanır', () => { const page = fs.readFileSync('index.html', 'utf8'), v = JSON.parse(fs.readFileSync('node_modules/three/package.json', 'utf8')).version; assert.ok(page.includes(`three@${v}/build/`)); assert.ok(page.indexOf('importmap') < page.indexOf('type="module"')); });

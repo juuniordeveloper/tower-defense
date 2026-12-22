@@ -14,6 +14,8 @@ npm test           # rules, models and translations
 npm run balance -- uyum 5 40 .8   # bot plays 5 runs and reports where each one ends
 ```
 
+The source also runs without a build: GitHub Pages serves the `main` branch as it is and Three.js comes from a CDN through the import map in `index.html`. Keep its version equal to the installed one (`npm test` checks this).
+
 ## Structure
 
 | Folder | What lives there |
