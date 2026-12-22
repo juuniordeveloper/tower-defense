@@ -19,15 +19,17 @@
 <div id="hud" hidden>
   <div class="top">
     <div class="left">
-      <button id="hpBox" class="hp"><svg><use href="#i-tower"/></svg><span class="hpbar"><i id="hpI"></i><b id="hpT"></b></span></button>
+      <button id="hpBox" class="hp"><svg><use href="#i-tower"/></svg><span class="hpbar"><i id="hpI"></i></span><b id="hpT"></b></button>
       <button id="myCards" class="strip" hidden></button>
     </div>
-    <div class="crest"><span id="lvT"></span><b id="time">3:00</b><span id="recBox"><svg><use href="#i-crown"/></svg><i id="recT"></i></span></div>
+    <div class="crest">
+      <p><span id="lvT"></span><b id="time">3:00</b></p>
+      <p class="aim"><span id="recBox"><svg><use href="#i-crown"/></svg><i id="recT"></i></span><span id="score"><b id="scoreT">0</b> <span id="scoreL"></span></span></p>
+    </div>
     <div class="right">
       <div class="gold"><svg><use href="#i-coin"/></svg><b id="goldT">0</b><span id="earnT"></span></div>
       <button id="bSpeed" class="ico">1x</button>
       <button id="bPause" class="ico"><svg><use href="#i-pause"/></svg></button>
-      <div id="score"><b id="scoreT">0</b><span id="scoreL"></span></div>
     </div>
   </div>
   <div id="boss" hidden><span id="bossN"></span><div class="bar"><i id="bossI"></i></div><span id="bossP"></span></div>
