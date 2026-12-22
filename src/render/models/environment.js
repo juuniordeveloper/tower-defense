@@ -1,6 +1,7 @@
 import { TAU } from '../../core/math.js';
 import { Kit, Geo, M, both, ringOf } from '../kit.js';
 import { C } from './colors.js';
+import { Sculpt, horn } from '../sculpt.js';
 
 /* --- Merkez kule --- */
 export function towerGeo(lvl) {
@@ -30,9 +31,23 @@ export function haloGeo() { const k = new Kit(); k.add(Geo.tor(1.5, .06, 6, 40),
 
 /* --- Çevre parçaları --- */
 export function gateGeo() {
-  const k = new Kit(), st = { c: 0x3f353a, m: [-.5, 0, .85] }, dk = { c: 0x17131b, m: M.obs };
-  both(s => { k.add(Geo.box(1.5, 5.2, 1.7, .2), { ...st, p: [s * 3, 2.2, 0], j: .06 }).add(Geo.box(1.9, .8, 2.1, .15), { ...dk, p: [s * 3, .1, 0] }).add(Geo.cone(.5, 2.6, 5), { ...dk, p: [s * 3.3, 6, 0], r: [0, 0, -s * .2] }).add(Geo.cone(.3, 1.6, 5), { ...dk, p: [s * 4, 4.6, 0], r: [0, 0, -s * .7] }).add(Geo.box(.5, 2.4, .12, .04), { c: 0x9a6cff, m: [1.6, 0, 1], p: [s * 3, 2.5, .88] }); });
-  k.add(Geo.box(7.6, 1.3, 1.8, .2), { ...st, p: [0, 5.1, 0], j: .06 }).add(Geo.ico(.8, 1), { c: C.bone, m: M.bone, p: [0, 5.3, .9], s: [.95, 1.1, .8] }).add(Geo.box(.7, .35, .4, .06), { c: C.bone, m: M.bone, p: [0, 4.55, 1.05] }); both(s => k.add(Geo.sph(.2, 8, 6), { c: 0xb48cff, m: M.glow, p: [s * .3, 5.35, 1.45] }).add(Geo.cone(.2, 1.4, 5), { c: C.bone, m: M.bone, p: [s * .95, 6, .8], r: [0, 0, -s * .7] })); return k.bake();
+  const k = new Sculpt(.14), st = { c: 0x453a40, m: [-.5, 0, .85] }, dk = { c: 0x17131b, m: M.obs }, bn = { c: 0xcdbd9c, m: [0, 0, .62, .6] }, pit = { c: 0x120c10, m: M.hide || [0, 0, .9], cut: 1, k: .06 }, gl = { c: 0xa47aff, m: [1.7, 0, 1] };
+  /* sütunlar: üst üste taş bloklar, yanlarda dişler */
+  both(s => {
+    for (let i = 0; i < 5; i++) k.add(Geo.box(1.62 - (i % 2) * .2, 1.02, 1.8 - (i % 2) * .16, .12), { ...st, c: [0x453a40, 0x3a3036, 0x4e4248][i % 3], p: [s * 3, .5 + i * 1.0, 0], r: [0, Math.sin(i * 7 + s) * .05, 0], j: .05 });
+    k.add(Geo.box(2.1, .5, 2.3, .12), { ...dk, p: [s * 3, .05, 0] }).add(Geo.box(1.9, .3, 2.05, .08), { ...dk, p: [s * 3, .42, 0] });
+    k.add(horn([[s * 3.2, 5.4, 0, .42], [s * 3.75, 6.7, 0, .28], [s * 3.55, 8.1, 0, .01]], 8, 7), { ...dk, sm: 1 }).add(horn([[s * 3.6, 4.2, 0, .28], [s * 4.5, 4.7, 0, .18], [s * 4.9, 5.7, 0, .01]], 7, 6), { ...dk, sm: 1 });
+    for (const y of [1.3, 2.3, 3.3]) k.add(Geo.oct(.2), { ...gl, p: [s * 3, y + .2, .9], s: [.8, 1.7, .4] });
+  });
+  /* kemer taşları */
+  for (let i = -3; i <= 3; i++) k.add(Geo.box(1.06, 1.25, 1.75 + (i % 2 ? .12 : 0), .1), { ...st, c: i % 2 ? 0x4e4248 : 0x3f353b, p: [i * 1.06, 5.15 - Math.abs(i) * .05, 0], r: [0, 0, -i * .035], j: .04 });
+  /* boynuzlu kafatası */
+  k.ball([0, 5.75, .85], [.72, .7, .7], bn).ball([0, 5.05, 1.2], [.42, .5, .5], bn).ball([0, 4.72, 1.42], [.34, .22, .3], bn);
+  both(s => k.ball([s * .34, 5.86, 1.32], [.3, .13, .22], { ...bn, k: .1 }).ball([s * .52, 5.25, 1.12], [.2, .18, .3], { ...bn, k: .1 }).ball([s * .3, 5.55, 1.5], [.2, .17, .22], pit).ball([s * .1, 5.05, 1.72], [.06, .12, .1], pit)
+    .add(horn([[s * .5, 6.05, .75, .26], [s * 1.25, 6.35, .7, .22], [s * 1.75, 7.05, .8, .14], [s * 1.6, 7.8, 1.0, .01]], 9, 9), { c: 0x8a7a62, m: [0, 0, .5, .5], sm: 1 }).add(Geo.sph(.09, 8, 6), { c: 0xc8a0ff, m: [3, 0, 1], p: [s * .3, 5.55, 1.42] })
+    .add(horn([[s * .26, 4.68, 1.6, .07], [s * .27, 4.42, 1.68, .045], [s * .24, 4.2, 1.62, .004]], 6, 4), { ...bn, sm: 1 }));
+  for (let i = -2; i <= 2; i++) k.add(Geo.cone(.05, .2, 5), { ...bn, p: [i * .1, 4.5, 1.66 - Math.abs(i) * .03], r: [Math.PI, 0, 0] });
+  return k.bake(1, { cell: .11, grime: .1 });
 }
 export function padGeo() { const k = new Kit(); k.add(Geo.cyl(1.5, 1.85, 2.4, 6), { c: 0x453a40, m: M.stone, p: [0, -1.24, 0], j: .06 }).add(Geo.cyl(1.38, 1.5, .16, 6), { c: 0x6c5f66, m: [0, .05, .7], p: [0, -.02, 0] }); ringOf(6, a => k.add(Geo.box(.2, .28, .3, .05), { c: 0x51454c, m: M.stone, p: [Math.sin(a) * 1.4, .06, Math.cos(a) * 1.4], r: [0, a, 0] })); return k.bake(); }
 export function trapSlotGeo() { const k = new Kit(); both(s => k.add(Geo.box(2.7, .14, .22, .05), { c: 0x6c5f66, m: M.stone, p: [0, .02, s * 1.35] }).add(Geo.box(.22, .14, 2.7, .05), { c: 0x6c5f66, m: M.stone, p: [s * 1.35, .02, 0] })); return k.bake(); }

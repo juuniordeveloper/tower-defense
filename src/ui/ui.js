@@ -1,90 +1,92 @@
-/* Arayüz: üst çubuk, dükkân, düşman bilgi kartı, sonuç ve menü ekranları */
-import { WEAPONS, DMG, MAX_LVL, wStats, upCost } from '../config/weapons.js';
+/* Savaş arayüzü: üst çubuk, silah dükkânı, yol ayrımı, düşman bilgi kartı. Menü ve sonuç ekranları screens.js içindedir. */
+import { WEAPONS, DMG, MAX_LVL, PATH_LVL, BRANCH } from '../config/weapons.js';
 import { ENEMIES } from '../config/enemies.js';
 import { PATHS, SLOT } from '../config/paths.js';
 import { TOWER_UPS, SKILLS, towerUpCost, towerMaxHp, towerDmg, meteorDmg, skillCd } from '../config/tower.js';
-import { ROUND_TIME, FINAL_LEVEL, hpMul } from '../config/levels.js';
+import { ROUND_TIME, hpMul } from '../config/levels.js';
+import { cardMax } from '../config/cards.js';
 import { goodAgainst, targetsOf } from '../core/advice.js';
+import { t, fmt, dec, pct, dmgName, enemy, weapon, pathName, towerUp, skill } from '../i18n/index.js';
+import { Screens } from './screens.js';
 
 export const $ = id => document.getElementById(id);
-const svg = n => `<svg><use href="#i-${n}"/></svg>`, fmt = n => Math.round(n).toLocaleString('tr-TR'), dec = v => v >= 10 ? fmt(v) : v.toFixed(v < 1 ? 2 : 1).replace('.', ','), pct = v => '%' + Math.round(v * 100);
-const cost = c => `<span class="cost">${svg('coin')}${fmt(c)}</span>`, chip = t => `<i class="chip" style="--c:${DMG[t].color}">${DMG[t].name}</i>`;
+export const svg = n => `<svg><use href="#i-${n}"/></svg>`;
+export const pips = (n, max) => `<span class="pips">${Array.from({ length: max }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`;
+const cost = c => `<span class="cost">${svg('coin')}${fmt(c)}</span>`, chip = k => `<i class="chip" style="--c:${DMG[k]}">${dmgName(k)}</i>`;
 
-export class UI {
+export class UI extends Screens {
   constructor(game) {
-    this.g = game; this.sel = this.aim = this.moving = this.foe = null; this.c = {}; this.pops = []; this.pi = 0; for (let i = 0; i < 16; i++) { const e = document.createElement('i'); $('pops').append(e); this.pops.push(e); }
-    $('skills').innerHTML = Object.entries(SKILLS).map(([k, s]) => `<button class="sk ${k === 'meteor' ? '' : 'c'}" data-s="${k}" aria-label="${s.name}: ${s.desc}" title="${s.desc}">${svg(k)}${s.name}<i></i><em></em></button>`).join('');
+    super(game); this.sel = this.aim = this.moving = this.foe = null; this.c = {}; this.pops = []; this.pi = 0; for (let i = 0; i < 16; i++) { const e = document.createElement('i'); $('pops').append(e); this.pops.push(e); }
     const on = (id, f, attr = 'button') => $(id).onclick = e => { const b = e.target.closest(attr); if (b) f(b); };
-    on('skills', b => game.useSkill(b.dataset.s)); on('bStart', () => game.start()); on('bPause', () => game.pause()); on('bSpeed', () => game.cycleSpeed()); on('hpBox', () => this.select(this.sel === 'tower' ? null : 'tower'));
+    on('skills', b => game.useSkill(b.dataset.s)); on('bStart', () => game.start()); on('bPause', () => game.pause()); on('bSpeed', () => game.cycleSpeed()); on('hpBox', () => this.select(this.sel === 'tower' ? null : 'tower')); on('myCards', () => game.act('cards'));
     on('panel', b => this.act(b.dataset)); on('prepE', b => { game.snd.play('tap'); this.showFoe(this.foe === b.dataset.e ? null : b.dataset.e); }); on('bClear', () => this.clearAll()); on('foe', () => this.showFoe(null)); on('screen', b => game.act(b.dataset.a, b.dataset.v));
-    $('panel').onpointerover = e => { const b = e.target.closest('[data-b]'); this.ghost = b ? b.dataset.b : null; }; $('panel').onpointerleave = () => this.ghost = null;
+    $('panel').onpointerover = e => { const b = e.target.closest('[data-b]'); this.ghost = b ? b.dataset.b : null; }; $('panel').onpointerleave = () => this.ghost = null; this.texts();
+  }
+  /** Dil değişince sabit yazılar yenilenir. */
+  texts() {
+    this.c = {}; $('skills').innerHTML = Object.keys(SKILLS).map((k, i) => { const s = skill(k); return `<button class="sk ${k}" data-s="${k}" aria-label="${s.name}: ${s.desc}" title="${s.desc}"><span>${svg(k)}<i></i><em></em></span><b>${s.name}</b></button>`; }).join('');
+    $('bStart').textContent = t('start'); $('bClear').textContent = t('clear'); $('scoreL').textContent = t('score'); $('hpBox').title = t('towerTitle'); $('bPause').setAttribute('aria-label', t('paused')); $('bSpeed').setAttribute('aria-label', t('speed')); $('gl').setAttribute('aria-label', t('field')); document.title = t('title'); this.strip();
   }
   set(id, v) { if (this.c[id] !== v) { this.c[id] = v; $(id).textContent = v; } }
   show(id, on) { const e = $(id); if (e.hidden === on) e.hidden = !on; }
   select(s) { if (this.sel === s) return; this.sel = s; this.ghost = null; this.panel(); if (s) { this.g.snd.play('tap'); this.g.lookAt(s === 'tower' ? { x: 0, z: 0 } : SLOT[s]); } }
   act(d) {
     const g = this.g, s = g.sim; let ok = true; if (d.x !== undefined) return this.select(null);
-    if (d.b) { if (!s.unlocked(d.b)) { g.snd.play('no'); return; } ok = !!s.build(this.sel, d.b); } else if (d.u !== undefined) ok = s.upgrade(this.sel); else if (d.t) ok = s.upgradeTower(d.t); else if (d.sell !== undefined) { s.sell(this.sel); this.sel = null; } else if (d.m) { s.turrets.get(this.sel).mode = d.m; g.snd.play('tap'); }
-    else if (d.move !== undefined) { this.moving = this.sel; this.sel = null; this.panel(); this.hint('Silahın yeni yerine dokun.'); g.snd.play('tap'); return; }
-    if (!ok) { g.snd.play('no'); this.hint('Paran yetmiyor. Başka bir silahı sökersen parasını geri alırsın.', 3); return; } this.ghost = null; this.panel(); this.prep(); g.persist();
+    if (d.b) { if (!s.unlocked(d.b)) { g.snd.play('no'); return; } ok = !!s.build(this.sel, d.b); } else if (d.u !== undefined) ok = s.upgrade(this.sel, d.u || undefined); else if (d.t) ok = s.upgradeTower(d.t); else if (d.sell !== undefined) { s.sell(this.sel); this.sel = null; } else if (d.m) { s.turrets.get(this.sel).mode = d.m; g.snd.play('tap'); }
+    else if (d.move !== undefined) { this.moving = this.sel; this.sel = null; this.panel(); this.hint(t('moveHint')); g.snd.play('tap'); return; }
+    if (!ok) { g.snd.play('no'); this.hint(t('poor'), 3); return; } this.ghost = null; this.panel(); this.prep(); g.persist();
   }
   clearAll() {
-    const g = this.g, b = $('bClear'); if (!this.sure) { this.sure = setTimeout(() => { this.sure = 0; b.textContent = 'Hepsini sök'; }, 2600); b.textContent = 'Emin misin?'; g.snd.play('tap'); return; }
-    clearTimeout(this.sure); this.sure = 0; b.textContent = 'Hepsini sök'; g.sim.sellAll(); g.persist(); this.prep(); this.hint('Bütün paran geri geldi. Yeni düzenini kur.', 3);
+    const g = this.g, b = $('bClear'); if (!this.sure) { this.sure = setTimeout(() => { this.sure = 0; b.textContent = t('clear'); }, 2600); b.textContent = t('sure'); g.snd.play('tap'); return; }
+    clearTimeout(this.sure); this.sure = 0; b.textContent = t('clear'); g.sim.sellAll(); g.persist(); this.prep(); this.hint(t('cleared'), 3);
   }
   /** Bu bölümde gelen düşman türleri */
   coming() { return Object.keys(this.g.sim.plan.counts); }
   panel() {
-    const p = $('panel'), s = this.g.sim, k = this.sel, T = this.g.thumbs; document.body.classList.toggle('panel', !!k); if (k) this.showFoe(null); this.show('prep', s.phase === 'build' && !k && !this.g.inMenu && !this.moving); this.show('skills', s.phase === 'fight' && !k); p.hidden = !k; if (!k) return;
-    const head = t => `<header><h2>${t}</h2>${cost(s.gold)}<button data-x aria-label="Kapat">${svg('x')}</button></header>`, poor = c => s.gold < c ? 'poor' : '', keep = p.querySelector('.cards')?.scrollLeft || 0;
-    if (k === 'tower') { p.innerHTML = head('Kuleni güçlendir') + `<div class="ups">${Object.entries(TOWER_UPS).map(([n, u]) => { const l = s.up[n], c = towerUpCost(n, l), v = n === 'sur' ? `${fmt(towerMaxHp(l))} → ${fmt(towerMaxHp(l + 1))} can` : n === 'kristal' ? `${fmt(towerDmg(l))} → ${fmt(towerDmg(l + 1))} hasar` : `Meteor ${fmt(meteorDmg(l, s.level))} → ${fmt(meteorDmg(l + 1, s.level))}`; return `<button class="card ${c ? poor(c) : 'off'}" data-t="${n}"><span class="n">${u.name} ${l + 1}${c ? cost(c) : '<span>En üst</span>'}</span><p>${u.desc}</p>${c ? `<p><b>${v}</b></p>` : ''}</button>`; }).join('')}</div>`; return; }
-    const t = s.turrets.get(k), slot = SLOT[k], foes = this.coming();
-    if (!t) {
-      const face = (l, c) => l.slice(0, 5).map(e => `<img class="${c}" src="${T[e]}" alt="${ENEMIES[e].name}" title="${ENEMIES[e].name}">`).join(''), list = Object.entries(WEAPONS).filter(([, w]) => w.kind === slot.kind).map(([n, w]) => ({ n, w, open: s.unlocked(n), good: targetsOf(n, foes, 1) })).sort((a, b) => b.open - a.open || (a.open ? (b.good.length > 0) - (a.good.length > 0) : a.w.unlock - b.w.unlock));
-      p.innerHTML = head(slot.kind === 'trap' ? 'Yola tuzak kur' : 'Silah kur') + `<div class="cards">${list.map(({ n, w, open, good }) => { const c = s.priceOf(n); return `<button class="card ${open ? poor(c) : 'lock'}" data-b="${n}"><img src="${T[n]}" alt=""><span class="n">${w.name}${open ? cost(c) : ''}</span>${open ? `<span class="ch">${chip(w.type)}</span><p>${w.desc}</p>${good.length ? `<span class="vs">İyi gelir ${face(good, '')}</span>` : '<span class="vs no">Bu bölümde özel hedefi yok</span>'}` : `<p>${w.unlock}. bölümde açılır. ${w.good}.</p>`}</button>`; }).join('')}</div>`;
+    const p = $('panel'), s = this.g.sim, k = this.sel, T = this.g.thumbs; document.body.classList.toggle('panel', !!k); if (k) this.showFoe(null); this.show('prep', s.phase === 'build' && !k && !this.g.inMenu && !this.moving && !this.g.screenOpen()); this.show('skills', s.phase === 'fight' && !k); p.hidden = !k; if (!k) return;
+    const head = (a, b = '') => `<header><h2>${a}${b ? `<small>${b}</small>` : ''}</h2>${cost(s.gold)}<button data-x aria-label="${t('close')}">${svg('x')}</button></header>`, poor = c => s.gold < c ? 'poor' : '', keep = p.querySelector('.cards')?.scrollLeft || 0;
+    if (k === 'tower') {
+      p.innerHTML = head(t('towerTitle')) + `<div class="ups">${Object.keys(TOWER_UPS).map(n => { const u = towerUp(n), l = s.up[n], c = towerUpCost(n, l), v = n === 'sur' ? t('hpUp', fmt(towerMaxHp(l) * s.mods.hp), fmt(towerMaxHp(l + 1) * s.mods.hp)) : n === 'kristal' ? t('dmgUp', fmt(towerDmg(l) * s.mods.core), fmt(towerDmg(l + 1) * s.mods.core)) : t('metUp', fmt(meteorDmg(l, s.level)), fmt(meteorDmg(l + 1, s.level))); return `<button class="slab ${c ? poor(c) : 'off'}" data-t="${n}"><span class="n">${u.name}<em>${l + (c ? 1 : 0)}</em></span><p>${u.desc}</p>${c ? `<p class="v">${v}</p>${cost(c)}` : `<p class="v">${t('maxed')}</p>`}</button>`; }).join('')}</div>`; return;
+    }
+    const q = s.turrets.get(k), slot = SLOT[k], foes = this.coming();
+    if (!q) {
+      const face = l => l.slice(0, 4).map(e => `<img src="${T[e]}" alt="${enemy(e).name}" title="${enemy(e).name}">`).join(''), list = Object.entries(WEAPONS).filter(([, w]) => w.kind === slot.kind).map(([n, w]) => ({ n, w, x: weapon(n), open: s.unlocked(n), good: targetsOf(n, foes, 1) })).sort((a, b) => b.open - a.open || (a.open ? (b.good.length > 0) - (a.good.length > 0) : a.w.unlock - b.w.unlock));
+      p.innerHTML = head(t(slot.kind === 'trap' ? 'trapTitle' : 'padTitle')) + `<div class="cards">${list.map(({ n, w, x, open, good }) => { const c = s.priceOf(n); return `<button class="slab wp ${open ? poor(c) : 'lock'}" data-b="${n}"><img src="${T[n]}" alt=""><span class="n">${x.name}</span>${open ? `<span class="ch">${chip(w.type)}${cost(c)}</span><p>${x.desc}</p>${good.length ? `<span class="vs">${t('goodVs')} ${face(good)}</span>` : ''}` : `<p>${t('opens', w.unlock)}</p><p>${x.good}</p>`}</button>`; }).join('')}</div>`;
     } else {
-      const w = WEAPONS[t.type], a = t.st, c = upCost(t.type, t.lvl), b = c ? wStats(t.type, t.lvl + 1) : null, row = (n, q, f = dec) => a[q] ? `<span>${n} <b>${f(a[q])}</b>${b && f(b[q]) !== f(a[q]) ? ` <em>→ ${f(b[q])}</em>` : ''}</span>` : '', build = s.phase === 'build';
-      p.innerHTML = head(w.name) + `<div class="tw"><img src="${T[t.type]}" alt=""><div><div class="pips" title="Seviye ${t.lvl}/${MAX_LVL}">${Array.from({ length: MAX_LVL }, (_, i) => `<i class="${i < t.lvl ? 'on' : ''}"></i>`).join('')}${chip(w.type)}</div><div class="st">${row(w.beam ? 'Hasar/sn' : 'Hasar', 'dmg')}${w.beam || !w.dmg ? '' : row('Atış/sn', 'rate')}${row('Menzil', 'range')}${row('Patlama', 'splash')}${row('Yavaşlatma', 'slow', pct)}${row('Sıçrama', 'chain')}${row('Asit/sn', 'dot')}${row('Zırh eritme', 'melt', pct)}${row('Güçlendirme', 'buff', pct)}</div><p class="use">${w.good}</p>${t.lvl >= 4 ? `<p class="perk">${t.lvl < 5 ? 'Seviye 5: ' : ''}${w.perk}</p>` : ''}${w.kind === 'pad' && t.type !== 'buz' && t.type !== 'fener' ? `<div class="seg">Hedef ${[['ilk', 'Öndeki'], ['guclu', 'Güçlü'], ['yakin', 'Yakın']].map(([m, n]) => `<button data-m="${m}" class="${t.mode === m ? 'on' : ''}">${n}</button>`).join('')}</div>` : ''}</div>
-      <div class="acts">${c ? `<button class="go ${poor(c)}" data-u>Geliştir ${cost(c)}</button>` : '<button class="go off">En üst seviye</button>'}<div>${build ? '<button class="btn" data-move>Taşı</button>' : ''}<button class="btn" data-sell>Sök ${cost(s.sellValue(t))}</button></div></div></div>`;
+      const w = WEAPONS[q.type], x = weapon(q.type), a = q.st, c = s.upPrice(q), fork = c && q.lvl + 1 === PATH_LVL, b = c && !fork ? s.statsOf(q.type, q.lvl + 1, q.path) : null, build = s.phase === 'build', way = q.path && q.lvl >= PATH_LVL ? x[q.path] : null;
+      const row = (n, v, f = dec) => a[v] ? `<span>${t(n)} <b>${f(a[v])}</b>${b && f(b[v]) !== f(a[v]) ? `<em>${f(b[v])}</em>` : ''}</span>` : '';
+      const st = row(w.beam ? 'sDps' : 'sDmg', 'dmg') + (w.beam || !w.dmg ? '' : row('sRate', 'rate')) + row('sRange', 'range') + row('sSplash', 'splash') + row('sSlow', 'slow', pct) + row('sChain', 'chain') + row('sDot', 'dot') + row('sMelt', 'melt', pct) + row('sBuff', 'buff', pct) + row('sMark', 'mark', pct);
+      const air = w.kind === 'trap' || a.air === false ? t('ground') : a.air === 'only' ? t('air') : t('both');
+      p.innerHTML = head(x.name, way ? way.name : '') + `<div class="tw ${fork ? 'forked' : ''}"><img src="${T[q.type]}" alt=""><div>${pips(q.lvl, MAX_LVL)}<span class="ch">${chip(w.type)}<i class="chip" style="--c:#cdbfa8">${air}</i></span><div class="st">${st}</div><p class="use">${way ? way.desc : x.desc}</p>${!fork && !way ? `<p class="soon">${t('forkSoon', PATH_LVL)}</p>` : ''}${w.kind === 'pad' && q.type !== 'buz' && q.type !== 'fener' ? `<div class="seg"><span>${t('target')}</span>${[['ilk', 'tFirst'], ['guclu', 'tStrong'], ['yakin', 'tNear']].map(([m, n]) => `<button data-m="${m}" class="${q.mode === m ? 'on' : ''}">${t(n)}</button>`).join('')}</div>` : ''}</div>
+      ${fork ? `<div class="fork"><h3>${t('forkTitle')}</h3>${['a', 'b'].map(o => `<button class="slab ${poor(c)}" data-u="${o}"><span class="n">${x[o].name}</span><p>${x[o].desc}</p>${cost(c)}</button>`).join('')}</div>` : ''}
+      <div class="acts">${fork ? '' : c ? `<button class="go ${poor(c)}" data-u>${t('upgrade')} ${cost(c)}</button>` : `<button class="go off">${t('maxed')}</button>`}${build ? `<button class="btn" data-move>${t('move')}</button>` : ''}<button class="btn" data-sell>${t('sell')} ${cost(s.sellValue(q))}</button></div></div>`;
     }
     const cs = p.querySelector('.cards'); if (cs) cs.scrollLeft = keep;
   }
   prep() {
-    const s = this.g.sim, pl = s.plan, nw = s.level > 1 && PATHS.find(p => p.open === s.level); if (s.phase !== 'build') return; const list = this.coming().sort((a, b) => !!ENEMIES[b].boss - !!ENEMIES[a].boss || pl.counts[b] - pl.counts[a]), total = Object.values(pl.counts).reduce((a, b) => a + b, 0);
-    $('prepT').innerHTML = (nw ? `<b>${nw.name} açıldı.</b> ` : '') + `${fmt(total)} düşman geliyor. Zayıf yanını görmek için dokun.`; this.show('bClear', s.turrets.size > 0);
-    $('prepE').innerHTML = list.map(k => `<button class="foe ${pl.fresh.includes(k) ? 'new' : ''} ${ENEMIES[k].boss ? 'boss' : ''}" data-e="${k}" aria-label="${ENEMIES[k].name}, ${pl.counts[k]} tane"><img src="${this.g.thumbs[k]}" alt=""><b>${pl.counts[k]}</b></button>`).join('');
+    const s = this.g.sim, pl = s.plan, nw = s.level > 1 && PATHS.findIndex(p => p.open === s.level), rec = this.g.rec.level; if (s.phase !== 'build') return; const list = this.coming().sort((a, b) => !!ENEMIES[b].boss - !!ENEMIES[a].boss || pl.counts[b] - pl.counts[a]), total = Object.values(pl.counts).reduce((a, b) => a + b, 0);
+    $('prepT').innerHTML = (nw > 0 ? `<b>${t('pathOpen', pathName(nw))}</b> ` : '') + t('coming', fmt(total)) + (rec && s.level >= rec && s.level > 1 ? ` <b class="hot">${s.level > rec ? t('recNow') : t('recEdge', rec)}</b>` : ''); this.show('bClear', s.turrets.size > 0);
+    $('prepE').innerHTML = list.map(k => `<button class="foe ${this.g.known[k] ? '' : 'new'} ${ENEMIES[k].boss ? 'boss' : ''}" data-e="${k}" data-n="${t('new')}" aria-label="${enemy(k).name}, ${pl.counts[k]}"><img src="${this.g.thumbs[k]}" alt=""><b>${pl.counts[k]}</b></button>`).join('');
   }
+  /** Bu oyunda toplanan kartlar, can çubuğunun altında */
+  strip() { const c = Object.entries(this.g.sim.cards), e = $('myCards'); e.hidden = !c.length; e.setAttribute('aria-label', t('myCards')); e.innerHTML = c.slice(-9).map(([k, l]) => `<span><img src="${this.g.thumbs['k_' + k]}" alt=""><i>${l < cardMax(k) ? l : '★'}</i></span>`).join('') + (c.length > 9 ? `<b>+${c.length - 9}</b>` : ''); }
   /** Düşman kartı: ne yapar, neye dayanıklı, hangi silah iyi gelir */
   showFoe(k) {
-    this.foe = k; this.show('foe', !!k); if (!k) return; const s = this.g.sim, e = ENEMIES[k], T = this.g.thumbs, r = Object.entries(e.res), list = f => r.filter(([, m]) => f(m)).map(([t]) => chip(t)).join(''), weak = list(m => m >= 1.3), strong = list(m => m > 0 && m <= .6), none = list(m => m === 0), good = goodAgainst(k, w => s.unlocked(w));
-    const tags = [e.fly && 'Uçar', e.armor >= 8 ? 'Kalın zırh' : e.armor && 'Hafif zırh', e.stealth && 'Görünmez', e.shield && 'Kalkanlı', e.spd >= 3.3 && 'Hızlı', e.regen && 'Yenilenir', e.noslow && 'Yavaşlamaz'].filter(Boolean);
-    $('foe').innerHTML = `<header><img src="${T[k]}" alt=""><div><h2>${e.name}</h2><p>${fmt(e.hp * hpMul(s.level))} can${tags.length ? ', ' + tags.join(', ').toLocaleLowerCase('tr') : ''}</p></div><button aria-label="Kapat">${svg('x')}</button></header><p>${e.note}</p>${weak ? `<p>Zayıf: ${weak}</p>` : ''}${strong ? `<p>Dayanıklı: ${strong}</p>` : ''}${none ? `<p>Hiç işlemez: ${none}</p>` : ''}${good.length ? `<div class="use2">${good.slice(0, 6).map(w => `<span><img src="${T[w]}" alt="">${WEAPONS[w].name}</span>`).join('')}</div>` : ''}`;
+    this.foe = k; this.show('foe', !!k); if (!k) return; const s = this.g.sim, e = ENEMIES[k], x = enemy(k), T = this.g.thumbs, r = Object.entries(e.res), list = f => r.filter(([, m]) => f(m)).map(([n]) => chip(n)).join(''), weak = list(m => m >= 1.3), strong = list(m => m > 0 && m <= .6), none = list(m => m === 0), good = goodAgainst(k, w => s.unlocked(w));
+    const tags = [e.fly && 'gFly', e.armor >= 8 ? 'gArmor' : e.armor && 'gLight', e.stealth && 'gHide', e.shield && 'gShield', e.spd >= 3.3 && 'gFast', e.regen && 'gRegen', e.noslow && 'gNoslow'].filter(Boolean).map(n => t(n));
+    const line = (n, v) => v ? `<div class="ln"><span>${t(n)}</span><p>${v}</p></div>` : '';
+    $('foe').innerHTML = `<header><img src="${T[k]}" alt=""><div><h2>${x.name}</h2><p>${t('hp', fmt(e.hp * hpMul(s.level)))}${tags.length ? '<br>' + tags.join(', ') : ''}</p></div><button aria-label="${t('close')}">${svg('x')}</button></header><p class="note">${x.note}</p>${line('weak', weak)}${line('strong', strong)}${line('immune', none)}${line('use', good.slice(0, 5).map(w => `<span class="w"><img src="${T[w]}" alt="">${weapon(w).name}</span>`).join(''))}`;
   }
-  phase(names) { this.set('bossP', 'Şu an işlemez: ' + names.join(', ')); }
-  banner(a, b = '', small) { const e = $('banner'); e.classList.toggle('sm', !!small); e.innerHTML = `<b>${a}</b><span>${b}</span>`; e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); }
-  hint(t, sec = 0) { this.show('hint', !!t); if (t) $('hint').textContent = t; clearTimeout(this.ht); if (sec) this.ht = setTimeout(() => this.hint(this.sticky || ''), sec * 1000); }
-  pop(x, y, t) { const e = this.pops[this.pi = (this.pi + 1) % this.pops.length]; e.textContent = t; e.getAnimations().forEach(a => a.cancel()); e.animate([{ transform: `translate(${x}px,${y}px) scale(1.2)`, opacity: 1 }, { transform: `translate(${x}px,${y - 42}px)`, opacity: 0 }], { duration: 800, easing: 'ease-out' }); }
+  phase(kinds) { this.set('bossP', t('immuneNow', kinds.map(dmgName).join(', '))); }
+  banner(a, b = '', cls = '') { const e = $('banner'); e.className = cls; e.innerHTML = `<b>${a}</b>${b ? `<span>${b}</span>` : ''}`; void e.offsetWidth; e.classList.add('on'); }
+  hint(x, sec = 0) { this.show('hint', !!x); if (x) $('hint').textContent = x; clearTimeout(this.ht); if (sec) this.ht = setTimeout(() => this.hint(this.sticky || ''), sec * 1000); }
+  pop(x, y, v) { const e = this.pops[this.pi = (this.pi + 1) % this.pops.length]; e.textContent = v; e.getAnimations().forEach(a => a.cancel()); e.animate([{ transform: `translate(${x}px,${y}px) scale(1.25)`, opacity: 1 }, { transform: `translate(${x}px,${y - 42}px)`, opacity: 0 }], { duration: 800, easing: 'ease-out' }); }
   tick() {
-    const s = this.g.sim, fight = s.phase === 'fight', r = Math.max(0, Math.ceil(ROUND_TIME - (s.phase === 'build' ? 0 : s.time))); this.set('time', (r / 60 | 0) + ':' + String(r % 60).padStart(2, '0')); $('time').classList.toggle('end', r <= 10 && fight); this.set('lvT', 'Bölüm ' + (s.phase === 'won' ? s.level - 1 : s.level)); this.set('goldT', fmt(s.gold)); this.set('earnT', fight ? '+' + fmt(s.earned) : '');
-    this.set('hpT', fmt(Math.max(0, s.hp)) + ' / ' + fmt(s.maxHp)); const h = (Math.max(0, s.hp) / s.maxHp).toFixed(3); if (this.c.h !== h) { this.c.h = h; $('hpI').style.transform = `scaleX(${h})`; }
-    if (fight) for (const b of $('skills').children) { const k = b.dataset.s, l = s.cd[k], t = Math.ceil(l); b.children[1].style.transform = `scaleY(${l / skillCd(k, s.up.tapinak)})`; if (b._t !== t) { b._t = t; b.children[2].textContent = t || ''; } b.classList.toggle('aim', this.aim === k); }
-    const bo = fight && s.enemies.find(e => e.b.boss); this.show('boss', !!bo); if (bo) { this.set('bossN', bo.b.name); $('bossI').style.width = 100 * bo.hp / bo.max + '%'; if (!bo.b.phase) this.set('bossP', bo.shield > 0 ? 'Kalkan: ' + bo.shield + ' vuruş' : ''); }
-  }
-  screen(html, cls = '', at = '') { const e = $('screen'); this.at = at; e.hidden = !html; e.className = cls; e.innerHTML = html || ''; }
-  menu() {
-    const g = this.g, l = g.sim.level, has = g.hasSave; this.show('hud', false);
-    this.screen(`<div class="menu"><h1>Kor<br>Kalesi</h1><p>Yanardağların ortasında tek bir kule kaldı. Gelen düşmana göre silah kur, her bölümde 3 dakika dayan.</p><button class="go" data-a="play">${has ? 'Devam et' : 'Savunmaya başla'}</button>${has ? `<p>Bölüm ${l}, kasada ${fmt(g.sim.gold)} altın</p>` : ''}<div class="row"><button class="btn" data-a="help">Nasıl oynanır</button><button class="btn" data-a="opts">Ayarlar</button>${has ? '<button class="btn" data-a="new">Baştan başla</button>' : ''}</div></div>`, '', 'menu');
-  }
-  help() { this.screen(`<div class="box"><h2>Nasıl oynanır</h2><ul><li>Yol kenarındaki <b>mavi rünlere</b> silah, yolun içindeki karelere tuzak kur.</li><li>Her düşmanın bir zayıf yanı var. Bölümden önce <b>düşman resmine dokun</b>, hangi silahın iyi geldiğini gör.</li><li>Hazırlıkta sökülen silahın <b>parasının tamamı</b> geri gelir. Her bölüm düzenini baştan kurabilirsin.</li><li>Aynı silahtan çok kurarsan fiyatı artar, karışık kurmak daha ucuzdur.</li><li>Her 5 bölümde <b>yeni bir yol</b> açılır. Süre dolduğunda kule ayaktaysa kazanırsın.</li><li>Tek parmakla kaydır, iki parmakla yakınlaş ve döndür. Farede tekerlek ve sağ tuş aynı işi görür.</li></ul><button class="go" data-a="back">Anladım</button></div>`, 'dim'); }
-  opts(paused) {
-    const g = this.g, seg = (a, list, cur) => `<div class="seg">${list.map(([v, n]) => `<button data-a="${a}" data-v="${v}" class="${String(cur) === v ? 'on' : ''}">${n}</button>`).join('')}</div>`, oo = [['true', 'Açık'], ['false', 'Kapalı']];
-    this.screen(`<div class="box"><h2>${paused ? 'Duraklatıldı' : 'Ayarlar'}</h2><div class="set"><div>Ses ${seg('snd', oo, g.opt.snd)}</div><div>Müzik ${seg('mus', oo, g.opt.mus)}</div><div>Grafik ${seg('gfx', [['oto', 'Oto'], ['low', 'Düşük'], ['med', 'Orta'], ['high', 'Yüksek']], g.opt.gfx)}</div></div><button class="go" data-a="back">${paused ? 'Devam et' : 'Tamam'}</button>${paused ? `<button class="btn" data-a="full">Tam ekran</button>${g.sim.phase === 'fight' ? '<button class="btn" data-a="retry">Bölümü baştan al</button>' : ''}<button class="btn" data-a="home">Ana menü</button>` : ''}</div>`, 'dim');
-  }
-  confirmNew() { this.screen(`<div class="box"><h2>Baştan başla</h2><p>Bölüm ${this.g.sim.level}, altınların ve bütün silahların silinecek.</p><button class="go" data-a="new2">Sil ve başla</button><button class="btn" data-a="back">Vazgeç</button></div>`, 'dim'); }
-  result(r) {
-    const s = this.g.sim, tot = r.earned + r.bonus + r.perfect, fin = r.won && r.level === FINAL_LEVEL, got = r.won ? Object.values(WEAPONS).filter(w => w.unlock === s.level).map(w => w.name) : [];
-    this.screen(`<div class="box"><h2>${fin ? 'Volkan sustu' : r.won ? `Bölüm ${r.level} tamam` : 'Kule yıkıldı'}</h2>${r.won ? `<div class="stars">${[1, 2, 3].map(i => `<span class="${i <= r.stars ? 'on' : ''}" style="animation-delay:${i * .18}s">${svg('star')}</span>`).join('')}</div>` : `<p>${fmt(r.time)} saniye dayandın. Kazandığın altın sende kaldı. Düzenini düşmana göre değiştirip yeniden dene.</p>`}${fin ? `<p>${FINAL_LEVEL} bölümün hepsini savundun. Buradan sonrası sonsuz mod: ne kadar dayanabilirsin?</p>` : ''}${got.length ? `<p class="perk">Yeni silah açıldı: ${got.join(', ')}</p>` : ''}
-      <dl><dt>Öldürülen düşman</dt><dd>${fmt(r.kills)}</dd><dt>Düşmanlardan</dt><dd>+${fmt(r.earned)}</dd>${r.bonus ? `<dt>Bölüm ödülü</dt><dd>+${fmt(r.bonus)}</dd>` : ''}${r.perfect ? `<dt>Kule hiç hasar almadı</dt><dd>+${fmt(r.perfect)}</dd>` : ''}<dt class="sum">Kasadaki altın</dt><dd class="sum" id="sumT">${fmt(s.gold)}</dd></dl><button class="go" data-a="next">${r.won ? (fin ? 'Sonsuz moda geç' : `Bölüm ${r.level + 1}`) : 'Yeniden dene'}</button></div>`, 'dim');
-    const end = s.gold, t0 = performance.now(), run = () => { const e = $('sumT'); if (!e) return; const f = Math.min(1, (performance.now() - t0) / 1100); e.textContent = fmt(end - tot * (1 - f) ** 3); if (f < 1) requestAnimationFrame(run); }; run();
+    const g = this.g, s = g.sim, fight = s.phase === 'fight', r = Math.max(0, Math.ceil(ROUND_TIME - (s.phase === 'build' ? 0 : s.time))), lv = s.phase === 'won' ? s.level - 1 : s.level; this.set('time', (r / 60 | 0) + ':' + String(r % 60).padStart(2, '0')); $('time').classList.toggle('end', r <= 10 && fight); this.set('lvT', t('level', lv)); this.set('goldT', fmt(s.gold)); this.set('earnT', fight && s.earned ? '+' + fmt(s.earned) : '');
+    /* rekor: geçilene kadar hedef, geçilince canlı rekor */
+    const rec = g.rec, beat = rec.level && lv > rec.level; this.set('recT', rec.level ? beat ? t('recNow') : t('recShort', rec.level) : t('recFirst')); $('recBox').classList.toggle('beat', !!beat); this.set('scoreT', fmt(s.score)); $('score').classList.toggle('beat', rec.score > 0 && s.score > rec.score);
+    this.set('hpT', fmt(Math.max(0, s.hp)) + ' / ' + fmt(s.maxHp)); const h = (Math.max(0, s.hp) / s.maxHp).toFixed(3); if (this.c.h !== h) { this.c.h = h; $('hpI').style.transform = `scaleX(${h})`; $('hpBox').classList.toggle('low', h < .3); }
+    if (fight) for (const b of $('skills').children) { const k = b.dataset.s, l = s.cd[k], q = Math.ceil(l), f = b.firstChild; f.children[1].style.transform = `scaleY(${(l / (skillCd(k, s.up.tapinak) * s.mods.cd)).toFixed(3)})`; if (b._t !== q) { b._t = q; f.children[2].textContent = q || ''; b.classList.toggle('wait', q > 0); } b.classList.toggle('aim', this.aim === k); }
+    const bo = fight && s.enemies.find(e => e.b.boss); this.show('boss', !!bo); if (bo) { this.set('bossN', enemy(bo.type).name); $('bossI').style.width = 100 * bo.hp / bo.max + '%'; if (!bo.b.phase) this.set('bossP', bo.shield > 0 ? t('shieldLeft', Math.ceil(bo.shield)) : ''); }
   }
 }

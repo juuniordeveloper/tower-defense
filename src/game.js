@@ -19,27 +19,34 @@ import { UI, $ } from './ui/ui.js';
 import { readSave, writeSave } from './platform/storage.js';
 import { bindInput } from './platform/input.js';
 import { bindNative } from './platform/native.js';
+import { LANGS, detect, setLang, t, pathName } from './i18n/index.js';
 
 export const SPEEDS = [1, 2, 3, 5];
-const QUALITY = { low: { low: true, dpr: 1, shadow: 1024, grid: 208, post: false, msaa: 0, tex: 256 }, med: { dpr: 1.5, shadow: 1536, grid: 256, post: true, msaa: 0, tex: 512 }, high: { dpr: 2, shadow: 2048, grid: 320, post: true, msaa: 4, tex: 512 } };
+const QUALITY = { low: { low: true, coarse: 1.4, dpr: 1, shadow: 1024, grid: 208, post: false, msaa: 0, tex: 256 }, med: { coarse: 1.2, dpr: 1.5, shadow: 1536, grid: 256, post: true, msaa: 0, tex: 512 }, high: { coarse: 1, dpr: 2, shadow: 2048, grid: 320, post: true, msaa: 4, tex: 512 } };
 
 export class Game {
   constructor() {
-    const d = readSave(); this.opt = { snd: true, mus: true, gfx: 'oto', auto: null, ...d.opt }; this.hasSave = !!d.sim; this.speed = 1; this.acc = 0; this.inMenu = true; this.paused = false; this.scale = 1; this.fps = 60; this.mets = []; this.hurt = 0;
+    const d = readSave(); this.opt = { snd: true, mus: true, gfx: 'oto', auto: null, ...d.opt }; this.rec = { level: 0, score: 0, runs: [], ...d.rec }; this.known = d.known || {}; this.hasSave = !!d.sim; this.speed = 1; this.acc = 0; this.inMenu = true; this.paused = false; this.scale = 1; this.fps = 60; this.mets = []; this.hurt = 0;
     const mob = this.mob = matchMedia('(pointer:coarse)').matches, mem = navigator.deviceMemory || 4, cores = navigator.hardwareConcurrency || 4;
     this.ql = this.opt.gfx !== 'oto' ? this.opt.gfx : this.opt.auto || (mob ? (mem <= 3 || cores <= 4 ? 'low' : 'med') : cores <= 4 ? 'med' : 'high'); this.Q = QUALITY[this.ql] || QUALITY.med;
     this.newSim(d.sim); this.snd = new Sound(); this.snd.on = this.opt.snd; this.snd.music = this.opt.mus;
   }
-  newSim(save) { if (this.sim) this.sim.emit = () => { }; this.sim = new Sim(save, (...a) => feedback(this, ...a)); }
+  newSim(save) { if (this.sim) this.sim.emit = () => { }; this.sim = new Sim(save, (...a) => feedback(this, ...a)); if (this.view) { this.view.sync(this.sim); this.view.corpses.length = 0; } }
   persist() { this.hasSave = true; this.store(); }
-  store() { writeSave({ sim: this.hasSave ? (this.sim.phase === 'fight' ? this.before : this.sim.save()) : null, opt: this.opt }); }
+  /** Biten oyunu listeye yazar; en uzağa giden oyun rekordur (eşitlikte puanı yüksek olan). */
+  endRun() {
+    const s = this.sim, r = this.rec; this.hasSave = false; if (s.level < 2 && !s.score) return; const runs = [...r.runs, { l: s.level, s: Math.round(s.score) }].sort((a, b) => b.l - a.l || b.s - a.s).slice(0, 10);
+    this.rec = { level: runs[0].l, score: runs[0].s, runs };
+  }
+  store() { writeSave({ rec: this.rec, known: this.known, sim: this.hasSave ? (this.sim.phase === 'fight' ? this.before : this.sim.save()) : null, opt: this.opt }); }
   async init() {
+    if (!LANGS[this.opt.lang]) this.opt.lang = detect(); await setLang(this.opt.lang); $('loadH').textContent = document.title = t('title');
     const Q = this.Q, r = this.r = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: !Q.post, alpha: true, powerPreference: 'high-performance' });
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = POST.exposure; r.shadowMap.enabled = true; r.shadowMap.type = Q.low ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     U.fogC.value = new THREE.Color(...FOG); const s = this.scene = new THREE.Scene(); s.fog = new THREE.FogExp2(0, U.fogD.value); s.fog.color.copy(U.fogC.value); this.cam = new THREE.PerspectiveCamera(46, 1, .5, 900); this.rig = new Rig(this.cam);
-    const step = (t, p) => { $('loadT').textContent = t; $('loadB').style.width = p + '%'; return new Promise(f => setTimeout(f, 0)); };
-    await step('Kayalar yontuluyor', 8); makeNoiseTextures(Q.tex); this.world = new World(s, r, Q); let p = 22; for (const t of this.world.build()) await step(t, p = Math.min(78, p + 8));
-    this.fx = new FX(s, Q); this.view = new View(s, this.world, this.fx); this.world.menu = true; this.world.onBolt = () => this.snd.play('thunder', 3); await step('Düşmanlar toplanıyor', 82); this.thumbs = renderThumbnails(r, s, this.world, this.view); await step('Son hazırlıklar', 92);
+    const step = (k, p) => { $('loadT').textContent = t('l' + k); $('loadB').style.width = p + '%'; return new Promise(f => setTimeout(f, 0)); };
+    await step(1, 4); makeNoiseTextures(Q.tex); this.world = new World(s, r, Q); let p = 8; for (const k of this.world.build()) await step(k, p = Math.min(38, p + 6));
+    this.fx = new FX(s, Q); this.view = new View(s, this.world, this.fx); this.world.menu = true; this.world.onBolt = () => this.snd.play('thunder', 3); await step(4, 42); for (const i of this.view.build()) await step(4, 42 + i * .8); await step(5, 68); this.thumbs = {}; p = 68; for (const _ of renderThumbnails(r, s, this.world, this.view, this.thumbs)) await step(5, p = Math.min(94, p + 2)); await step(6, 96);
     this.ui = new UI(this); this.view.sync(this.sim); if (Q.post) Object.assign(this, createPost(r, s, this.cam, Q)); this.size(); bindInput($('gl'), this); this.ui.menu(); this.ui.tick(); addEventListener('resize', () => this.size());
     const sleep = off => { this.snd.suspend(off); if (off && this.sim.phase === 'fight' && !this.paused) this.pause(); this.last = 0; };
     document.addEventListener('visibilitychange', () => sleep(document.hidden)); bindNative({ onBack: () => this.back(), onSleep: sleep });
@@ -55,13 +62,15 @@ export class Game {
   /* --- akış --- */
   done(r) {
     const { ui, fx, snd } = this; ui.aim = ui.sel = null; ui.panel(); ui.sticky = ''; ui.hint(''); snd.mood = 0; this.mets = [];
-    if (r.won) { fx.ring(0, 2.5, 0, 46, [.4, 1.2, 2], 1.6); fx.shake = .4; snd.play('win'); ui.banner('Kule ayakta'); } else { snd.play('lose'); fx.boom(0, 3, 0, 9); fx.boom(1, 8, 1, 6); fx.shake = 1.1; this.flash(0, 7, 5, 200, 0xffa06a); ui.banner('Kule yıkıldı'); }
-    this.persist(); setTimeout(() => { if (this.sim.phase === 'won' || this.sim.phase === 'lost') ui.result(r); }, 1900);
+    if (r.won) { fx.ring(0, 2.5, 0, 46, [.4, 1.2, 2], 1.6); fx.shake = .4; snd.play('win'); ui.banner(t('stands')); } else { snd.play('lose'); fx.boom(0, 3, 0, 9); fx.boom(1, 8, 1, 6); fx.shake = 1.1; this.flash(0, 7, 5, 200, 0xffa06a); ui.banner(t('lostTitle')); }
+    const s = this.sim, old = this.rec; if (r.won) this.persist(); else { this.endRun(); this.store(); }
+    setTimeout(() => { if (this.sim !== s || this.inMenu) return; if (s.phase === 'won') ui.won(r); else if (s.phase === 'lost') ui.over(r, old); }, 1900);
   }
   start() {
-    const { sim, ui } = this; if (sim.phase !== 'build' || this.inMenu) return; this.snd.init(); if (!sim.turrets.size) { ui.hint('Önce en az bir silah kur: yol kenarındaki mavi rünlere dokun.', 4); this.snd.play('no'); return; }
-    this.persist(); this.before = sim.save(); ui.sel = ui.moving = null; ui.sticky = ''; ui.hint(''); sim.start(); ui.panel(); ui.banner('Bölüm ' + sim.level, '3 dakika dayan');
-    if (sim.level === 1) { ui.sticky = "Meteor'a dokun, sonra düşmanların üstüne bırak."; setTimeout(() => sim.phase === 'fight' && ui.sticky && ui.hint(ui.sticky), 9000); }
+    const { sim, ui } = this; if (sim.phase !== 'build' || this.inMenu) return; this.snd.init(); if (!sim.turrets.size) { ui.hint(t('needGun'), 4); this.snd.play('no'); return; }
+    this.persist(); this.before = sim.save(); ui.sel = ui.moving = null; ui.sticky = ''; ui.hint(''); sim.start(); ui.panel(); for (const k in sim.plan.counts) this.known[k] = 1;
+    const rec = this.rec.level; if (rec && sim.level > rec) { ui.banner(t('recNow'), t(sim.level === rec + 1 ? 'recNewSub' : 'hold'), 'rec'); if (sim.level === rec + 1) this.snd.play('win'); } else ui.banner(t('level', sim.level), rec && sim.level === rec ? t('recEdge', rec) : t('hold'));
+    if (sim.level === 1) { ui.sticky = t('hintSkill'); setTimeout(() => sim.phase === 'fight' && ui.sticky && ui.hint(ui.sticky), 9000); }
   }
   cycleSpeed() { this.speed = SPEEDS[(SPEEDS.indexOf(this.speed) + 1) % SPEEDS.length]; $('bSpeed').textContent = this.speed + 'x'; $('bSpeed').classList.toggle('on', this.speed > 1); this.snd.play('tap'); }
   screenOpen() { return !$('screen').hidden; }
@@ -69,24 +78,30 @@ export class Game {
   toggle() { if (this.screenOpen()) { if (this.paused) this.act('back'); } else if (this.sim.phase === 'build') this.start(); else this.pause(); }
   /** Geri tuşu: açık olanı kapatır; ana menüdeyse false döner (uygulamadan çıkılır). */
   back() { const ui = this.ui; if (this.inMenu) { if (ui.at === 'menu') return false; this.act('back'); } else if (ui.aim || ui.moving) { ui.aim = ui.moving = null; ui.hint(''); ui.panel(); } else if (ui.sel || ui.foe) { ui.showFoe(null); ui.select(null); } else if (this.screenOpen()) { if (this.paused) this.act('back'); } else this.pause(); return true; }
-  useSkill(k) { const s = this.sim, ui = this.ui; if (s.phase !== 'fight') return; if (s.cd[k] > 0) { this.snd.play('no'); return; } if (SKILLS[k].aim) { ui.aim = ui.aim === k ? null : k; this.snd.play('tap'); ui.hint(ui.aim ? 'Meteorun düşeceği yere dokun.' : ''); } else s.skill(k); }
+  useSkill(k) { const s = this.sim, ui = this.ui; if (s.phase !== 'fight') return; if (s.cd[k] > 0) { this.snd.play('no'); return; } if (SKILLS[k].aim) { ui.aim = ui.aim === k ? null : k; this.snd.play('tap'); ui.hint(ui.aim ? t('hintAim') : ''); } else s.skill(k); }
   setMenu(on) { this.inMenu = this.world.menu = this.rig.menu = on; this.paused = false; }
+  /** Bekleyen kart seçimi varsa önce o, sonra hazırlık. */
+  go() { this.setMenu(false); if (this.sim.offer) { this.sim.phase = 'build'; this.ui.offer(); } else this.toBuild(); }
   toBuild() {
-    const { sim, ui } = this; this.setMenu(false); ui.screen(''); ui.show('hud', true); sim.next(); this.home(); ui.sel = null; ui.panel(); ui.prep(); const nw = sim.level > 1 && PATHS.find(p => p.open === sim.level); if (nw) ui.banner(nw.name + ' açıldı', 'Artık oradan da gelecekler');
-    ui.sticky = sim.level === 1 && !sim.turrets.size ? 'Yol kenarındaki mavi rünlerden birine dokun ve bir silah kur.' : ''; ui.hint(ui.sticky);
+    const { sim, ui } = this; this.setMenu(false); ui.screen(''); ui.show('hud', true); sim.next(); this.home(); ui.sel = null; ui.panel(); ui.prep(); ui.strip(); const nw = sim.level > 1 ? PATHS.findIndex(p => p.open === sim.level) : -1; if (nw > 0) ui.banner(t('pathOpen', pathName(nw)), t('pathFrom'));
+    ui.sticky = sim.level === 1 && !sim.turrets.size ? t('hintBuild') : ''; ui.hint(ui.sticky);
   }
   act(a, v) {
     const ui = this.ui; this.snd.init(); this.snd.play('tap');
     switch (a) {
-      case 'play': Object.assign(this.rig.s, { d: 26, p: .3, yaw: .3, x: 0, z: 0 }); this.toBuild(); break; case 'next': this.toBuild(); break;
-      case 'help': ui.help(); break; case 'opts': ui.opts(false); break; case 'new': ui.confirmNew(); break;
-      case 'new2': this.newSim(null); this.view.sync(this.sim); Object.assign(this.rig.s, { d: 26, p: .3 }); this.persist(); this.toBuild(); break;
+      case 'play': Object.assign(this.rig.s, { d: 26, p: .3, yaw: .3, x: 0, z: 0 }); this.go(); break; case 'next': this.go(); break;
+      case 'help': ui.help(); break; case 'opts': ui.opts(false); break; case 'new': ui.confirm(t('newTitle'), t('newText', this.sim.level), t('newYes'), 'new2'); break; case 'cards': if (!this.inMenu) { this.paused = true; ui.deck(); } break;
+      case 'quit': ui.confirm(t('quit'), t('quitText'), t('quitYes'), 'quit2'); break;
+      case 'quit2': { const s = this.sim, old = this.rec, r = { level: s.level, score: s.score }; s.phase = 'lost'; s.killer = null; this.paused = false; this.snd.mood = 0; this.endRun(); this.store(); ui.over(r, old); break; }
+      case 'pick': { const i = +v; if (!this.sim.offer || this.picking) break; this.picking = true; ui.picked(i, () => { this.picking = false; this.sim.pick(i); this.persist(); this.toBuild(); }); this.snd.play('upgrade'); break; }
+      case 'roll': if (!this.picking && this.sim.reroll(+v)) { this.persist(); ui.offer(+v); this.snd.play('blink'); } break;
+      case 'lang': this.opt.lang = v; this.store(); setLang(v).then(() => { ui.texts(); if (ui.at === 'menu') ui.menu(); else ui.opts(!this.inMenu); }); break;
+      case 'new2': if (this.hasSave) this.endRun(); this.newSim(null); Object.assign(this.rig.s, { d: 26, p: .3 }); this.persist(); this.toBuild(); break;
       case 'back': if (this.inMenu) ui.menu(); else { ui.screen(''); this.paused = false; this.last = 0; } break;
-      case 'retry': this.toBuild(); break;
-      case 'home': if (this.sim.phase !== 'build') { this.sim.next(); this.view.corpses.length = 0; } this.setMenu(true); ui.sel = null; ui.panel(); ui.hint(''); this.snd.mood = 0; ui.menu(); break;
+      case 'home': if (this.sim.phase === 'lost') this.newSim(null); if (this.sim.phase !== 'build') { this.sim.next(); this.view.corpses.length = 0; } this.setMenu(true); ui.sel = null; ui.panel(); ui.hint(''); this.snd.mood = 0; ui.menu(); break;
       case 'full': try { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => { }); } catch { } break;
       case 'snd': case 'mus': this.opt[a] = v === 'true'; this.snd.on = this.opt.snd; this.snd.music = this.opt.mus; this.snd.apply(); this.store(); ui.opts(!this.inMenu); break;
-      case 'gfx': { this.opt.gfx = v; this.opt.auto = null; this.store(); const change = v !== 'oto' && v !== this.ql; if (change && this.sim.phase !== 'fight') location.reload(); else { ui.opts(!this.inMenu); if (change) $('screen').querySelector('.set').insertAdjacentHTML('beforeend', '<p>Yeni grafik ayarı oyunu bir sonraki açışında geçerli olur.</p>'); } break; }
+      case 'gfx': { this.opt.gfx = v; this.opt.auto = null; this.store(); const change = v !== 'oto' && v !== this.ql; if (change && this.sim.phase !== 'fight') location.reload(); else { ui.opts(!this.inMenu); if (change) $('gfxNote').hidden = false; } break; }
     }
   }
   ground(px, py) { const v = V3(px / this.W * 2 - 1, 1 - py / this.H * 2, .5).unproject(this.cam).sub(this.cam.position), t = (1.4 - this.cam.position.y) / v.y; return t > 0 ? { x: this.cam.position.x + v.x * t, z: this.cam.position.z + v.z * t } : null; }

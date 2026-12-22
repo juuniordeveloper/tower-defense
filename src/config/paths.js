@@ -4,11 +4,11 @@ import { TAU, clamp, lerp, smooth } from '../core/math.js';
 
 const BASE_PTS = [[-41, -3], [-32, .5], [-26.5, 6.6], [-20, 7], [-18, 0], [-20.5, -6.6], [-13.6, -8.2], [-9.4, -3.4], [-4.4, -.8]];
 const PATH_DEF = [
-  { name: 'Batı Geçidi', open: 1, turn: 0 },
-  { name: 'Doğu Geçidi', open: 6, turn: 2 },
-  { name: 'Güney Çukuru', open: 11, turn: 4 },
-  { name: 'Kuzey Yarığı', open: 16, turn: 1 },
-  { name: 'Kül Kapısı', open: 21, turn: 3 },
+  { open: 1, turn: 0 },
+  { open: 6, turn: 2 },
+  { open: 11, turn: 4 },
+  { open: 16, turn: 1 },
+  { open: 21, turn: 3 },
 ];
 const rot = ([x, z], k) => { const a = k * TAU / 5, c = Math.cos(a), s = Math.sin(a); return [x * c - z * s, x * s + z * c]; };
 
@@ -39,7 +39,7 @@ function makePath(pts) {
 export const PATHS = PATH_DEF.map(def => {
   const pts = BASE_PTS.map(p => rot(p, def.turn)), p = makePath(pts), s = pts[0], e = pts[pts.length - 1], n = pts.length - 1;
   p.air = makePath(pts.map((q, i) => [lerp(q[0], lerp(s[0], e[0], i / n), .62), lerp(q[1], lerp(s[1], e[1], i / n), .62)]));
-  p.name = def.name; p.open = def.open; return p;
+  p.open = def.open; return p;
 });
 export const openPaths = n => PATHS.map((_, i) => i).filter(i => PATHS[i].open <= n);
 /** Yol zemininin yüksekliği: kuleye yaklaştıkça yükselir. */

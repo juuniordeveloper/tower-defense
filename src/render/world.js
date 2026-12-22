@@ -34,12 +34,12 @@ export class World {
     this.scene.add(k, this.hemi, this.core, this.blast);
   }
   *build() {
-    yield 'Kayalar yontuluyor'; this.env(); this.lights(); this.uber = uberMaterial(false); yield* this.terrain();
-    yield 'Lav gölü ısınıyor'; this.lava(); this.sky(); yield 'Yanardağlar uyanıyor'; this.plumes(); this.flames(); this.props(); this.flow();
+    yield 1; this.env(); this.lights(); this.uber = uberMaterial(false, this.Q.low); yield* this.terrain();
+    yield 2; this.lava(); this.sky(); yield 3; this.plumes(); this.flames(); this.props(); this.flow();
   }
   *terrain() {
     const N = this.Q.grid, pos = new Float32Array((N + 1) ** 2 * 3), pa = new Float32Array((N + 1) ** 2), idx = new Uint32Array(N * N * 6), f = u => 47 * u + 190 * Math.pow(Math.abs(u), 6) * u, o = {};
-    for (let j = 0; j <= N; j++) { for (let i = 0; i <= N; i++) { const k = j * (N + 1) + i, x = f(i / N * 2 - 1), z = f(j / N * 2 - 1); pos[k * 3] = x; pos[k * 3 + 1] = terrainH(x, z, o); pos[k * 3 + 2] = z; pa[k] = o.path; } if (j % 48 === 47) yield 'Kayalar yontuluyor'; }
+    for (let j = 0; j <= N; j++) { for (let i = 0; i <= N; i++) { const k = j * (N + 1) + i, x = f(i / N * 2 - 1), z = f(j / N * 2 - 1); pos[k * 3] = x; pos[k * 3 + 1] = terrainH(x, z, o); pos[k * 3 + 2] = z; pa[k] = o.path; } if (j % 48 === 47) yield 1; }
     let q = 0; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1; if ((i + j) & 1) idx.set([a, c, b, b, c, d], q); else idx.set([a, c, d, a, d, b], q); q += 6; }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aPath', new THREE.BufferAttribute(pa, 1)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals();
     const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0, envMapIntensity: .55 });
