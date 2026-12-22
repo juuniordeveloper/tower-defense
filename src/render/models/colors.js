@@ -1,0 +1,2 @@
+/* Modellerin ortak renkleri */
+export const C = { basalt: 0x4a4044, dark: 0x262024, obs: 0x15121c, iron: 0x74737c, gold: 0xe0a13c, wood: 0x6b4128, wood2: 0x8a5a36, ice: 0x8fdcff, cyan: 0x39c8ff, ember: 0xff5a14, hot: 0xffb14a, bone: 0xd8c7a5, red: 0x8e2016, skin: 0xb8371c, cloth: 0x5a1f2c };

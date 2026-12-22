@@ -3,11 +3,12 @@
 <head>
 <meta charset="utf-8">
 <title>Kor Kalesi</title>
-<meta name="claude:search" content="Kor Kalesi, tarayıcıda oynanan 3D bir kule savunma oyunu (tower defense). Yanardağların ortasındaki kuleyi her bölümde 3 dakika savunursun: yolların kenarına balista, havan, buz, yıldırım ve ışın silahları kurar, düşman öldürüp para biriktirirsin. Lav gölleri ve alevlerle dolu karanlık bir görünümü var, telefonda da oynanır.">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<meta name="theme-color" content="#140b0a">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@500;700;800&family=Grenze+Gotisch:wght@600;800&display=swap">
-<link rel="stylesheet" href="style.css">
+<meta name="claude:search" content="Kor Kalesi, tarayıcıda oynanan 3D bir kule savunma oyunu (tower defense). Yanardağların ortasındaki kuleyi 25 bölüm boyunca, her bölümde 3 dakika savunursun. 30 düşman türünün her birinin zayıf yanı farklıdır; balista, havan, buz, yıldırım, asit, buhar, testere, zıpkın gibi 15 silah ve tuzaktan gelen düşmana göre düzen kurarsın. Her 5 bölümde yeni bir yol açılır. Telefonda da oynanır.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#10131a">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon-192.png">
+<link rel="stylesheet" href="./src/ui/style.css">
 </head>
 <body class="load">
 <canvas id="gl" aria-label="Oyun alanı"></canvas>
@@ -24,15 +25,16 @@
       <button id="bPause" class="plate ico" aria-label="Duraklat"><svg><use href="#i-pause"/></svg></button>
     </div>
   </div>
-  <div id="boss" hidden><span>Volkan Lordu</span><div class="bar"><i id="bossI"></i></div></div>
+  <div id="boss" hidden><span id="bossN"></span><div class="bar"><i id="bossI"></i></div><span id="bossP"></span></div>
   <div id="banner"></div>
   <div id="pops"></div>
   <div id="hint" hidden></div>
   <div id="prep" class="dock" hidden>
     <div class="who"><p id="prepT"></p><div id="prepE"></div></div>
-    <button id="bStart" class="go">Savaşı başlat</button>
+    <div class="go2"><button id="bClear" class="btn" hidden>Hepsini sök</button><button id="bStart" class="go">Savaşı başlat</button></div>
   </div>
   <div id="skills" class="dock" hidden></div>
+  <aside id="foe" hidden></aside>
   <section id="panel" hidden></section>
 </div>
 
@@ -49,23 +51,6 @@
   <symbol id="i-x" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="3" stroke-linecap="round" d="M5 5l14 14M19 5 5 19"/></symbol>
 </defs></svg>
 
-<script src="js/data.js"></script>
-<script src="js/sim.js"></script>
-<script src="js/kit.js"></script>
-<script src="js/models.js"></script>
-<script src="js/world.js"></script>
-<script src="js/fx.js"></script>
-<script src="js/view.js"></script>
-<script src="js/audio.js"></script>
-<script src="js/ui.js"></script>
-<script src="js/main.js"></script>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module">
-try {
-  const [T, a, b, c, d, e] = await Promise.all([import('three'), import('three/addons/geometries/RoundedBoxGeometry.js'), import('three/addons/postprocessing/EffectComposer.js'), import('three/addons/postprocessing/RenderPass.js'), import('three/addons/postprocessing/ShaderPass.js'), import('three/addons/postprocessing/UnrealBloomPass.js')]);
-  Object.assign(window, { THREE: T, RoundedBoxGeometry: a.RoundedBoxGeometry, EffectComposer: b.EffectComposer, RenderPass: c.RenderPass, ShaderPass: d.ShaderPass, UnrealBloomPass: e.UnrealBloomPass });
-  await boot();
-} catch (err) { console.error(err); document.getElementById('loadT').textContent = 'Oyun açılamadı. İnternet bağlantını ve tarayıcının 3D (WebGL) desteğini kontrol edip sayfayı yenile.'; }
-</script>
+<script type="module" src="./src/main.js"></script>
 </body>
 </html>

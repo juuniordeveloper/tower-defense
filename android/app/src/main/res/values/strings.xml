@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Kor Kalesi</string>
+    <string name="title_activity_main">Kor Kalesi</string>
+    <string name="package_name">com.juuniordeveloper.towerdefense</string>
+    <string name="custom_url_scheme">com.juuniordeveloper.towerdefense</string>
+</resources>

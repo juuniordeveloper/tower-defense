@@ -1,0 +1,7 @@
+{
+  "appId": "com.juuniordeveloper.towerdefense",
+  "appName": "Kor Kalesi",
+  "webDir": "dist",
+  "backgroundColor": "#10131a",
+  "android": { "allowMixedContent": false }
+}
